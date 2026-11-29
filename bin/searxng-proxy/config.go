@@ -43,6 +43,7 @@ type embeddingSettings struct {
 }
 
 type engineSettings struct {
+	Engines                []engineSettings       `yaml:"-"`
 	MaxDescLen             int                    `yaml:"-"`
 	Embedding              embeddingSettings      `yaml:"-"`
 	Name                   string                 `yaml:"name"`
@@ -78,7 +79,7 @@ type engineSettings struct {
 
 func loadConfig(reader io.Reader) (engineSettings, error) {
 	var root struct {
-		MaxDescLen int              `yaml:"max_desc_len"`
+		MaxDescLen int               `yaml:"max_desc_len"`
 		Embedding  embeddingSettings `yaml:"embedding"`
 		Engines    []yaml.Node       `yaml:"engines"`
 	}
