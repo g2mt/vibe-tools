@@ -264,8 +264,8 @@ func (handler *searchHandler) mapResults(data any) []searchResult {
 			if handler.settings.ContentHTMLToText {
 				result.Content = htmlText(result.Content)
 			}
-			if maxLen := handler.settings.MaxDescLen; maxLen > 0 && len([]rune(result.Content)) > maxLen {
-				result.Content = string([]rune(result.Content)[:maxLen]) + "..."
+			if handler.settings.MaxDescLen > 0 && len(result.Content) > handler.settings.MaxDescLen {
+				result.Content = string([]rune(result.Content)[:handler.settings.MaxDescLen]) + "..."
 			}
 		}
 		if path := string(handler.settings.ThumbnailQuery); path != "" {

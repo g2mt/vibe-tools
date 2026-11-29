@@ -103,12 +103,16 @@ func loadConfig(reader io.Reader) (engineSettings, error) {
 		if err := settings.validate(); err != nil {
 			return engineSettings{}, err
 		}
+		settings.MaxDescLen = root.MaxDescLen
 		engines = append(engines, settings)
 	}
 	if len(engines) == 0 {
 		return engineSettings{}, errors.New("config has no engine with engine: json_engine")
 	}
 
+	for index := range engines {
+		engines[index].MaxDescLen = root.MaxDescLen
+	}
 	settings := engines[0]
 	settings.Engines = engines
 	settings.Embedding = root.Embedding

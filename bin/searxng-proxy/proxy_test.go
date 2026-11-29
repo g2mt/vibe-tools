@@ -292,6 +292,117 @@ func TestTemplateValuesEncodeURLQueryAndMapFilters(t *testing.T) {
 	}
 }
 
+func TestSearchHandlerTruncatesContentWithMaxDescLen(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{"documents":[{"title":"Result","url":"https://example.com/","content":"This is a very long description that should be truncated because it exceeds the maximum description length configured"}]}`))
+	}))
+	defer upstream.Close()
+
+	maxLen := 20
+	settings := engineSettings{
+		MaxDescLen:      maxLen,
+		SearchURL:       upstream.URL + "/search?q={query}",
+		ResultsQuery:    "documents",
+		URLQuery:        "url",
+		TitleQuery:      "title",
+		ContentQuery:    "content",
+	}
+	handler := newSearchHandler(settings, newUpstreamClient())
+	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var result searchResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 {
+		t.Fatalf("expected one result, got %d", len(result.Results))
+	}
+	content := result.Results[0].Content
+	if len([]rune(content)) != maxLen+3 {
+		t.Fatalf("expected content length %d (maxDescLen + ...), got %d: %q", maxLen+3, len([]rune(content)), content)
+	}
+	if !strings.HasSuffix(content, "...") {
+		t.Fatalf("expected content to end with '...', got %q", content)
+	}
+}
+
+func TestSearchHandlerMaxDescLenZeroDoesNotTruncate(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{"documents":[{"title":"Result","url":"https://example.com/","content":"A long description that should remain intact"}]}`))
+	}))
+	defer upstream.Close()
+
+	settings := engineSettings{
+		MaxDescLen:      0,
+		SearchURL:       upstream.URL + "/search?q={query}",
+		ResultsQuery:    "documents",
+		URLQuery:        "url",
+		TitleQuery:      "title",
+		ContentQuery:    "content",
+	}
+	handler := newSearchHandler(settings, newUpstreamClient())
+	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var result searchResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 {
+		t.Fatalf("expected one result, got %d", len(result.Results))
+	}
+	if result.Results[0].Content != "A long description that should remain intact" {
+		t.Fatalf("expected content to be unchanged, got %q", result.Results[0].Content)
+	}
+}
+
+func TestSearchHandlerMaxDescLenShortContentNotTruncated(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(`{"documents":[{"title":"Result","url":"https://example.com/","content":"Short"}]}`))
+	}))
+	defer upstream.Close()
+
+	maxLen := 100
+	settings := engineSettings{
+		MaxDescLen:      maxLen,
+		SearchURL:       upstream.URL + "/search?q={query}",
+		ResultsQuery:    "documents",
+		URLQuery:        "url",
+		TitleQuery:      "title",
+		ContentQuery:    "content",
+	}
+	handler := newSearchHandler(settings, newUpstreamClient())
+	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var result searchResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 {
+		t.Fatalf("expected one result, got %d", len(result.Results))
+	}
+	if result.Results[0].Content != "Short" {
+		t.Fatalf("expected content to be unchanged, got %q", result.Results[0].Content)
+	}
+}
+
 func TestRenderTemplateSupportsEscapedBraces(t *testing.T) {
 	actual, err := renderTemplate(`{{"query":"{query}"}}`, map[string]string{"query": "term"})
 	if err != nil {
