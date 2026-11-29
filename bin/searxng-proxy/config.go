@@ -43,7 +43,7 @@ type embeddingSettings struct {
 }
 
 type engineSettings struct {
-	Engines                []engineSettings       `yaml:"-"`
+	MaxDescLen             int                    `yaml:"-"`
 	Embedding              embeddingSettings      `yaml:"-"`
 	Name                   string                 `yaml:"name"`
 	Engine                 string                 `yaml:"engine"`
@@ -78,8 +78,9 @@ type engineSettings struct {
 
 func loadConfig(reader io.Reader) (engineSettings, error) {
 	var root struct {
-		Embedding embeddingSettings `yaml:"embedding"`
-		Engines   []yaml.Node       `yaml:"engines"`
+		MaxDescLen int              `yaml:"max_desc_len"`
+		Embedding  embeddingSettings `yaml:"embedding"`
+		Engines    []yaml.Node       `yaml:"engines"`
 	}
 	if err := yaml.NewDecoder(reader).Decode(&root); err != nil {
 		return engineSettings{}, fmt.Errorf("parse YAML config: %w", err)
@@ -110,6 +111,7 @@ func loadConfig(reader io.Reader) (engineSettings, error) {
 	settings := engines[0]
 	settings.Engines = engines
 	settings.Embedding = root.Embedding
+	settings.MaxDescLen = root.MaxDescLen
 	if threshold := settings.Embedding.LMThreshold; threshold != nil && (math.IsNaN(*threshold) || math.IsInf(*threshold, 0) || *threshold < 0 || *threshold > 2) {
 		return engineSettings{}, errors.New("embedding lm_threshold must be between 0 and 2")
 	}

@@ -4,6 +4,8 @@ embedding:
   # Maximum cosine distance from the query embedding (0 to 2).
   lm_threshold: 0.5
 
+max_desc_len: 100 # limits description length to 100 characters and add '...' if needed
+
 engines:
   - name: local
     shortcut: local
