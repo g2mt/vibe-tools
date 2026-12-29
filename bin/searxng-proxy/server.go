@@ -99,27 +99,23 @@ func (handler *searchHandler) ServeHTTP(writer http.ResponseWriter, request *htt
 		return
 	}
 
-	results, err := handler.search(request.Context(), request.URL.Query())
-	if err != nil {
-		log.Print("upstream search failed")
-		writeAPIError(writer, http.StatusBadGateway, "upstream search failed")
-		return
-	}
+	results := handler.search(request.Context(), request.URL.Query())
 	writeJSON(writer, http.StatusOK, searchResponse{Results: results})
 }
 
-func (handler *searchHandler) search(ctx context.Context, params url.Values) ([]searchResult, error) {
-	var results []searchResult
+func (handler *searchHandler) search(ctx context.Context, params url.Values) []searchResult {
+	results := []searchResult{}
 	for _, settings := range handler.settings.configuredEngines() {
 		engineHandler := *handler
 		engineHandler.settings = settings
 		engineResults, err := engineHandler.searchEngine(ctx, params)
 		if err != nil {
-			return nil, err
+			log.Printf("engine %q search failed: %v", settings.engineName(), err)
+			continue
 		}
 		results = append(results, engineResults...)
 	}
-	return rerankResults(ctx, handler.client, handler.settings.Embedding, params.Get("q"), results), nil
+	return rerankResults(ctx, handler.client, handler.settings.Embedding, params.Get("q"), results)
 }
 
 func (handler *searchHandler) searchEngine(ctx context.Context, params url.Values) ([]searchResult, error) {

@@ -173,6 +173,49 @@ func TestSearchHandlerCombinesJSONEngineResultsInSettingsOrder(t *testing.T) {
 	}
 }
 
+func TestSearchHandlerSkipsFailingEngine(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, _ = writer.Write([]byte(`{"documents":[{"title":"Working","url":"https://working.example/"}]}`))
+	}))
+	defer upstream.Close()
+
+	settings := engineSettings{Engines: []engineSettings{
+		{Name: "broken", SearchURL: "http://127.0.0.1:1/search?q={query}", ResultsQuery: "documents", URLQuery: "url", TitleQuery: "title"},
+		{Name: "local", SearchURL: upstream.URL + "/search?q={query}", ResultsQuery: "documents", URLQuery: "url", TitleQuery: "title"},
+	}}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/search?q=term", nil)
+	newSearchHandler(settings, newUpstreamClient()).ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var result searchResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || result.Results[0].Engine != "local" {
+		t.Fatalf("expected results from the working engine only, got %#v", result.Results)
+	}
+}
+
+func TestSearchHandlerReturnsEmptyResultsWhenAllEnginesFail(t *testing.T) {
+	settings := engineSettings{Engines: []engineSettings{
+		{Name: "broken", SearchURL: "http://127.0.0.1:1/search?q={query}", ResultsQuery: "documents", URLQuery: "url", TitleQuery: "title"},
+		{Name: "also-broken", SearchURL: "http://127.0.0.1:1/search?q={query}", ResultsQuery: "documents", URLQuery: "url", TitleQuery: "title"},
+	}}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/search?q=term", nil)
+	newSearchHandler(settings, newUpstreamClient()).ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if body := strings.TrimSpace(response.Body.String()); body != `{"results":[]}` {
+		t.Fatalf("expected an empty results array, got %q", body)
+	}
+}
+
 func TestSearchHandlerReranksResultsWithEmbeddings(t *testing.T) {
 	var receivedInputs []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
