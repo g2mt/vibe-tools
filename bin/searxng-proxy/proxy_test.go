@@ -272,6 +272,14 @@ func TestSearchHandlerReranksResultsWithEmbeddings(t *testing.T) {
 	}
 }
 
+func TestSanitizeEmbeddingTextKeepsOnlyLatinCJKAndDigits(t *testing.T) {
+	input := "Привет 世界! こんにちは カタカナ 한국어 注音 Go 1.22 🚀 café"
+	expected := "世界 こんにちは カタカナ 한국어 注音 Go 1 22 café"
+	if actual := sanitizeEmbeddingText(input); actual != expected {
+		t.Fatalf("expected %q, got %q", expected, actual)
+	}
+}
+
 func TestRerankResultsFiltersEmbeddingDistanceAboveThreshold(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		_, _ = writer.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]},{"index":1,"embedding":[1,0]},{"index":2,"embedding":[0,1]}]}`))
@@ -344,12 +352,12 @@ func TestSearchHandlerTruncatesContentWithMaxDescLen(t *testing.T) {
 
 	maxLen := 20
 	settings := engineSettings{
-		MaxDescLen:      maxLen,
-		SearchURL:       upstream.URL + "/search?q={query}",
-		ResultsQuery:    "documents",
-		URLQuery:        "url",
-		TitleQuery:      "title",
-		ContentQuery:    "content",
+		MaxDescLen:   maxLen,
+		SearchURL:    upstream.URL + "/search?q={query}",
+		ResultsQuery: "documents",
+		URLQuery:     "url",
+		TitleQuery:   "title",
+		ContentQuery: "content",
 	}
 	handler := newSearchHandler(settings, newUpstreamClient())
 	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)
@@ -383,12 +391,12 @@ func TestSearchHandlerMaxDescLenZeroDoesNotTruncate(t *testing.T) {
 	defer upstream.Close()
 
 	settings := engineSettings{
-		MaxDescLen:      0,
-		SearchURL:       upstream.URL + "/search?q={query}",
-		ResultsQuery:    "documents",
-		URLQuery:        "url",
-		TitleQuery:      "title",
-		ContentQuery:    "content",
+		MaxDescLen:   0,
+		SearchURL:    upstream.URL + "/search?q={query}",
+		ResultsQuery: "documents",
+		URLQuery:     "url",
+		TitleQuery:   "title",
+		ContentQuery: "content",
 	}
 	handler := newSearchHandler(settings, newUpstreamClient())
 	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)
@@ -419,12 +427,12 @@ func TestSearchHandlerMaxDescLenShortContentNotTruncated(t *testing.T) {
 
 	maxLen := 100
 	settings := engineSettings{
-		MaxDescLen:      maxLen,
-		SearchURL:       upstream.URL + "/search?q={query}",
-		ResultsQuery:    "documents",
-		URLQuery:        "url",
-		TitleQuery:      "title",
-		ContentQuery:    "content",
+		MaxDescLen:   maxLen,
+		SearchURL:    upstream.URL + "/search?q={query}",
+		ResultsQuery: "documents",
+		URLQuery:     "url",
+		TitleQuery:   "title",
+		ContentQuery: "content",
 	}
 	handler := newSearchHandler(settings, newUpstreamClient())
 	request := httptest.NewRequest(http.MethodGet, "/search?q=test", nil)

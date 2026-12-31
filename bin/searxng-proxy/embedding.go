@@ -37,11 +37,11 @@ func rerankResults(ctx context.Context, client *http.Client, settings embeddingS
 		return results
 	}
 
-	texts := []string{truncateTokens(strings.TrimSpace(settings.LMQueryPrefix + query))}
+	texts := []string{truncateTokens(sanitizeEmbeddingText(strings.TrimSpace(settings.LMQueryPrefix + query)))}
 	validIndices := make([]int, 0, len(results))
 	for index, result := range results {
 		host := resultHost(result.URL)
-		text := truncateTokens(strings.TrimSpace(settings.LMDocPrefix + result.Title + " " + host + "\n" + result.Content))
+		text := truncateTokens(sanitizeEmbeddingText(strings.TrimSpace(settings.LMDocPrefix + result.Title + " " + host + "\n" + result.Content)))
 		if text == "" {
 			continue
 		}
@@ -176,6 +176,28 @@ func resultHost(value string) string {
 		return ""
 	}
 	return parsed.Hostname()
+}
+
+func sanitizeEmbeddingText(text string) string {
+	var builder strings.Builder
+	builder.Grow(len(text))
+	pendingSpace := false
+	for _, character := range text {
+		if !isEmbeddingCharacter(character) {
+			pendingSpace = builder.Len() > 0
+			continue
+		}
+		if pendingSpace {
+			builder.WriteByte(' ')
+			pendingSpace = false
+		}
+		builder.WriteRune(character)
+	}
+	return builder.String()
+}
+
+func isEmbeddingCharacter(character rune) bool {
+	return unicode.In(character, unicode.Latin, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Bopomofo) || unicode.IsDigit(character)
 }
 
 func truncateTokens(text string) string {
